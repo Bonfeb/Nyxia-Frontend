@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import {
   Drawer,
   List,
@@ -7,219 +7,247 @@ import {
   ListItemText,
   Avatar,
   Typography,
-  TextField,
-  IconButton,
-  Badge,
   Box,
   Divider,
+  Menu,
+  MenuItem,
+  IconButton,
+  ListItemIcon,
   CircularProgress,
+  Badge,
 } from "@mui/material";
 import {
-  Search as SearchIcon,
-  Group as GroupIcon,
   Person as PersonIcon,
-  Add as AddIcon,
+  Logout as LogoutIcon,
+  ExpandMore as ExpandMoreIcon,
 } from "@mui/icons-material";
+import api from "../utils/Config";
 
 const Sidebar = ({
-  chats = [],
+  open,
+  onClose,
   user,
-  onSelectChat,
-  onCreateGroup,
-  loading = false,
+  onUserSelect,
+  onLogout,
+  onShowProfile,
 }) => {
-  const [searchTerm, setSearchTerm] = useState("");
+  const [anchorEl, setAnchorEl] = useState(null);
+  const menuOpen = Boolean(anchorEl);
 
-  // Safe filtering with fallbacks
-  const filteredChats = Array.isArray(chats)
-    ? chats.filter(
-        (chat) =>
-          (chat?.name || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
-          (chat?.last_message &&
-            (chat.last_message.content || "")
-              .toLowerCase()
-              .includes(searchTerm.toLowerCase()))
-      )
-    : [];
+  const [userList, setUserList] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(null);
 
-  const formatTime = (timestamp) => {
-    if (!timestamp) return "";
-    try {
-      const date = new Date(timestamp);
-      const now = new Date();
-      const isToday = date.toDateString() === now.toDateString();
+  useEffect(() => {
+    const fetchUsers = async () => {
+      try {
+        setLoading(true);
+        const token = localStorage.getItem("token");
 
-      if (isToday) {
-        return date.toLocaleTimeString([], {
-          hour: "2-digit",
-          minute: "2-digit",
+        const response = await api.get("/users/", {
+          headers: {
+            Authorization: `Token ${token}`,
+          },
         });
-      } else {
-        return date.toLocaleDateString([], { month: "short", day: "numeric" });
+
+        const usersData = response.data;
+        console.log("Fetched users:", usersData);
+        setUserList(usersData);
+      } catch (err) {
+        setError(err.message);
+        console.error("Error fetching users:", err);
+      } finally {
+        setLoading(false);
       }
-    } catch (error) {
-      return "";
+    };
+
+    if (open && user) {
+      fetchUsers();
+    } else {
+      setUserList([]);
+      setError(null);
     }
+  }, [open, user]);
+
+  const handleMenuClick = (event) => setAnchorEl(event.currentTarget);
+  const handleMenuClose = () => setAnchorEl(null);
+  const handleProfileClick = () => {
+    handleMenuClose();
+    onShowProfile();
+  };
+  const handleLogout = () => {
+    handleMenuClose();
+    onLogout();
   };
 
-  // Safe user data access
   const username = user?.username || "User";
   const userInitial = username.charAt(0).toUpperCase();
 
-  if (loading) {
-    return (
-      <Drawer
-        variant="permanent"
-        sx={{
-          width: 340,
-          flexShrink: 0,
-          "& .MuiDrawer-paper": {
-            width: 340,
-            boxSizing: "border-box",
-            borderRight: "1px solid",
-            borderColor: "divider",
-            display: "flex",
-            justifyContent: "center",
-            alignItems: "center",
-          },
-        }}
-      >
-        <CircularProgress />
-      </Drawer>
-    );
-  }
-
   return (
     <Drawer
-      variant="permanent"
+      anchor="left"
+      open={open}
+      onClose={onClose}
       sx={{
-        width: 340,
-        flexShrink: 0,
         "& .MuiDrawer-paper": {
-          width: 340,
+          width: 300,
           boxSizing: "border-box",
-          borderRight: "1px solid",
-          borderColor: "divider",
+          background: "linear-gradient(180deg, #4e4141ff 0%, #5a4949ff 100%)",
+          color: "#4CAF50",
         },
       }}
     >
-      <Box sx={{ p: 2, display: "flex", alignItems: "center" }}>
-        <Avatar sx={{ mr: 2 }}>{userInitial}</Avatar>
-        <Typography variant="h6" noWrap>
-          {username}
-        </Typography>
-      </Box>
-
-      <Box sx={{ px: 2, pb: 1 }}>
-        <TextField
-          fullWidth
-          size="small"
-          placeholder="Search chats"
-          InputProps={{
-            startAdornment: (
-              <SearchIcon sx={{ color: "text.secondary", mr: 1 }} />
-            ),
+      {/* User Avatar Section */}
+      <Box sx={{ p: 2 }}>
+        <Box
+          sx={{
+            display: "flex",
+            alignItems: "center",
+            cursor: "pointer",
+            p: 1,
+            borderRadius: "12px",
+            "&:hover": {
+              backgroundColor: "rgba(76, 175, 80, 0.1)",
+            },
           }}
-          value={searchTerm}
-          onChange={(e) => setSearchTerm(e.target.value)}
-        />
+          onClick={handleMenuClick}
+        >
+          <Avatar
+            sx={{
+              mr: 2,
+              bgcolor: "#4CAF50",
+              width: 48,
+              height: 48,
+              fontSize: "1.2rem",
+              fontWeight: 600,
+            }}
+          >
+            {userInitial}
+          </Avatar>
+          <Box sx={{ flex: 1 }}>
+            <Typography
+              variant="h6"
+              noWrap
+              sx={{ fontWeight: 600, color: "#4CAF50" }}
+            >
+              {username}
+            </Typography>
+            <Typography variant="body2" color="#8BC34A" noWrap>
+              Click to manage account
+            </Typography>
+          </Box>
+          <IconButton size="small">
+            <ExpandMoreIcon />
+          </IconButton>
+        </Box>
+
+        {/* User Menu */}
+        <Menu
+          anchorEl={anchorEl}
+          open={menuOpen}
+          onClose={handleMenuClose}
+          PaperProps={{
+            sx: {
+              width: 250,
+              borderRadius: "12px",
+              boxShadow: "0 8px 32px rgba(0,0,0,0.1)",
+            },
+          }}
+          anchorOrigin={{ vertical: "bottom", horizontal: "left" }}
+          transformOrigin={{ vertical: "top", horizontal: "left" }}
+        >
+          <MenuItem onClick={handleProfileClick}>
+            <ListItemIcon>
+              <PersonIcon />
+            </ListItemIcon>
+            <Typography variant="body1">Profile</Typography>
+          </MenuItem>
+          <MenuItem onClick={handleLogout} sx={{ color: "error.main" }}>
+            <ListItemIcon>
+              <LogoutIcon sx={{ color: "error.main" }} />
+            </ListItemIcon>
+            <Typography variant="body1" color="error.main">
+              Logout
+            </Typography>
+          </MenuItem>
+        </Menu>
       </Box>
 
-      <Box
-        sx={{
-          px: 2,
-          pb: 1,
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-        }}
-      >
-        <Typography variant="body2" color="text.secondary">
-          Conversations
+      <Divider sx={{ bgcolor: "#4CAF50", opacity: 0.3 }} />
+
+      {/* Users List */}
+      <Box sx={{ px: 2, py: 1 }}>
+        <Typography
+          variant="subtitle1"
+          sx={{ fontWeight: 600, color: "text.secondary" }}
+        >
+          Online Users ({userList.filter((u) => u.online).length})
         </Typography>
-        <IconButton size="small" onClick={onCreateGroup}>
-          <AddIcon />
-        </IconButton>
       </Box>
 
-      <Divider />
-
-      <List sx={{ overflow: "auto" }}>
-        {filteredChats.length === 0 ? (
+      <List sx={{ overflow: "auto", px: 1 }}>
+        {loading ? (
+          <Box sx={{ p: 2, textAlign: "center" }}>
+            <CircularProgress size={24} />
+            <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+              Loading users...
+            </Typography>
+          </Box>
+        ) : error ? (
+          <Box sx={{ p: 2, textAlign: "center" }}>
+            <Typography variant="body2" color="error">
+              Error loading users
+            </Typography>
+          </Box>
+        ) : userList.length === 0 ? (
           <Box sx={{ p: 2, textAlign: "center" }}>
             <Typography variant="body2" color="text.secondary">
-              {searchTerm ? "No chats found" : "No conversations yet"}
+              No users available
             </Typography>
           </Box>
         ) : (
-          filteredChats.map((chat) => (
+          userList.map((sidebarUser) => (
             <ListItem
               button
-              key={chat.id}
-              onClick={() => onSelectChat && onSelectChat(chat)}
+              key={sidebarUser.id}
+              onClick={() => onUserSelect(sidebarUser)}
               sx={{
+                borderRadius: "12px",
+                mb: 0.5,
                 "&:hover": {
-                  backgroundColor: "action.hover",
+                  backgroundColor: "primary.light",
+                  transform: "translateX(4px)",
                 },
+                transition: "all 0.2s ease",
               }}
             >
               <ListItemAvatar>
                 <Badge
-                  color="primary"
-                  badgeContent={chat.unread_count > 0 ? chat.unread_count : 0}
+                  color="success"
                   overlap="circular"
+                  variant="dot"
+                  invisible={!sidebarUser.online}
+                  anchorOrigin={{
+                    vertical: "bottom",
+                    horizontal: "right",
+                  }}
                 >
                   <Avatar
                     sx={{
-                      bgcolor:
-                        chat.chat_type === "group"
-                          ? "primary.main"
-                          : "secondary.main",
+                      bgcolor: "secondary.main",
+                      width: 40,
+                      height: 40,
                     }}
                   >
-                    {chat.chat_type === "group" ? (
-                      <GroupIcon />
-                    ) : (
-                      <PersonIcon />
-                    )}
+                    {sidebarUser.username.charAt(0).toUpperCase()}
                   </Avatar>
                 </Badge>
               </ListItemAvatar>
-
               <ListItemText
-                primary={chat.name || "Unnamed Chat"}
-                secondary={
-                  chat.last_message ? (
-                    <Typography
-                      variant="body2"
-                      color="text.secondary"
-                      noWrap
-                      sx={{
-                        fontWeight: chat.unread_count > 0 ? "bold" : "normal",
-                        color:
-                          chat.unread_count > 0
-                            ? "text.primary"
-                            : "text.secondary",
-                      }}
-                    >
-                      {chat.last_message.sender?.username || "Unknown"}:{" "}
-                      {chat.last_message.content || "No content"}
-                    </Typography>
-                  ) : (
-                    "No messages yet"
-                  )
-                }
+                primary={sidebarUser.username}
+                secondary={sidebarUser.email || ""}
+                primaryTypographyProps={{ fontWeight: 500 }}
               />
-
-              {chat.last_message && (
-                <Typography
-                  variant="caption"
-                  color="text.secondary"
-                  sx={{ ml: 1 }}
-                >
-                  {formatTime(chat.last_message.timestamp)}
-                </Typography>
-              )}
             </ListItem>
           ))
         )}
